@@ -5,6 +5,7 @@
 #include <memory>
 #include "VulkanContent.h"
 #include "GlExternals.h"
+#include "GlQuad.h"
 
 // embed shaders as raw string literals
 static const char* vertex_shader_src = R"glsl(
@@ -94,67 +95,13 @@ int main() {
     glDeleteShader(vs);
     glDeleteShader(fs);
 
-    // Quad (two triangles) with positions and texcoords
-    float vertices[] = {
-        // pos.x, pos.y,   u, v
-        -0.55f, -0.5f,     0.0f, 0.0f,  // bottom-left
-        -0.05f, -0.5f,     1.0f, 0.0f,  // bottom-right
-        -0.05f,  0.5f,     1.0f, 1.0f,  // top-right
-        -0.55f,  0.5f,     0.0f, 1.0f   // top-left
-    };
-
-    // Create second quad (for right side)
-    float vertices2[] = {
-        // pos.x, pos.y,   u, v
-        0.05f, -0.5f,     0.0f, 0.0f,
-        0.55f, -0.5f,     1.0f, 0.0f,
-        0.55f,  0.5f,     1.0f, 1.0f,
-        0.05f,  0.5f,     0.0f, 1.0f
-    };
-
-    unsigned int indices[] = { 0,1,2, 2,3,0 };
-
-    GLuint VAO, VBO, EBO;
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-    glGenBuffers(1, &EBO);
-
-    glBindVertexArray(VAO);
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-    GLint posLoc = 0; // layout location in shader
-    GLint texLoc = 1;
-    glEnableVertexAttribArray(posLoc);
-    glVertexAttribPointer(posLoc, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(texLoc);
-    glVertexAttribPointer(texLoc, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
-    glBindVertexArray(0);
-
-    GLuint VAO2, VBO2, EBO2;
-    glGenVertexArrays(1, &VAO2);
-    glGenBuffers(1, &VBO2);
-    glGenBuffers(1, &EBO2);
-
-    glBindVertexArray(VAO2);
-    glBindBuffer(GL_ARRAY_BUFFER, VBO2);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices2), vertices2, GL_STATIC_DRAW);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO2);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-    glEnableVertexAttribArray(posLoc);
-    glVertexAttribPointer(posLoc, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(texLoc);
-    glVertexAttribPointer(texLoc, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
-    glBindVertexArray(0);
-
+    // Create quads
+    GlQuad quad1(-0.55f, -0.05f, -0.5f, 0.5f);  // Left quad
+    GlQuad quad2(0.05f, 0.55f, -0.5f, 0.5f);     // Right quad
 
     glUseProgram(prog);
     GLint loc = glGetUniformLocation(prog, "tex");
     glUniform1i(loc, 0);
-
 
     // Create first set: 100x100 texture
     auto vulkan = std::make_shared<VulkanContext>();
@@ -183,24 +130,18 @@ int main() {
         // Draw first quad (left side) with 100x100 texture
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, glTexture1.getTextureId());
-        glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+        quad1.bind();
+        quad1.draw();
 
         // Draw second quad (right side) with 2000x2000 texture
         glBindTexture(GL_TEXTURE_2D, glTexture2.getTextureId());
-        glBindVertexArray(VAO2);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
+        quad2.bind();
+        quad2.draw();
 
         glfwSwapBuffers(window);
         glfwPollEvents();
     }
 
-    glDeleteBuffers(1, &VBO);
-    glDeleteBuffers(1, &EBO);
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO2);
-    glDeleteBuffers(1, &EBO2);
-    glDeleteVertexArrays(1, &VAO2);
     glDeleteProgram(prog);
 
     glfwDestroyWindow(window);

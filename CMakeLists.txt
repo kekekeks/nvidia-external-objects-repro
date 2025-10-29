@@ -18,6 +18,8 @@ add_executable(repro
         src/GlExternals.h
         src/VulkanContent.cpp
         src/VulkanContent.h
+        src/GlQuad.cpp
+        src/GlQuad.h
 )
 
 target_include_directories(repro PRIVATE ${GLEW_INCLUDE_DIRS} ${GLFW_INCLUDE_DIRS})
