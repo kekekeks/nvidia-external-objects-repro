@@ -68,7 +68,8 @@ VulkanContext::VulkanContext() {
         VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME,
         VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
         VK_KHR_EXTERNAL_SEMAPHORE_EXTENSION_NAME,
-        VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME
+        VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
+        VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME
     };
 
     VkDeviceCreateInfo deviceCreateInfo{};
@@ -109,6 +110,54 @@ static uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFil
 
 VulkanExportableImage::VulkanExportableImage(std::shared_ptr<VulkanContext> ctx, int w, int h)
     : context(ctx), width(w), height(h), memory(VK_NULL_HANDLE), image(VK_NULL_HANDLE) {
+
+    // Query external memory capabilities FIRST
+    VkPhysicalDeviceExternalImageFormatInfo externalFormatInfo{};
+    externalFormatInfo.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO;
+    externalFormatInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+
+    VkPhysicalDeviceImageFormatInfo2 formatInfo{};
+    formatInfo.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2;
+    formatInfo.pNext = &externalFormatInfo;
+    formatInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
+    formatInfo.type = VK_IMAGE_TYPE_2D;
+    formatInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    formatInfo.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                       VK_IMAGE_USAGE_SAMPLED_BIT;
+
+    VkExternalImageFormatProperties externalProps{};
+    externalProps.sType = VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES;
+
+    VkImageFormatProperties2 formatProps{};
+    formatProps.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2;
+    formatProps.pNext = &externalProps;
+
+    PFN_vkGetPhysicalDeviceImageFormatProperties2 vkGetPhysicalDeviceImageFormatProperties2 =
+            (PFN_vkGetPhysicalDeviceImageFormatProperties2)vkGetInstanceProcAddr(
+                    context->instance, "vkGetPhysicalDeviceImageFormatProperties2");
+
+    if (!vkGetPhysicalDeviceImageFormatProperties2) {
+        throw std::runtime_error("vkGetPhysicalDeviceImageFormatProperties2 not available");
+    }
+
+    VkResult result = vkGetPhysicalDeviceImageFormatProperties2(
+            context->physicalDevice, &formatInfo, &formatProps);
+
+    if (result != VK_SUCCESS) {
+        throw std::runtime_error("External memory not supported for this format/usage");
+    }
+
+    // Check if dedicated allocation is required
+    bool needsDedicated = externalProps.externalMemoryProperties.externalMemoryFeatures &
+                          VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT;
+
+    std::cout << "External memory features: 0x" << std::hex
+              << externalProps.externalMemoryProperties.externalMemoryFeatures << std::dec << std::endl;
+    std::cout << "Max allocation size: " << formatProps.imageFormatProperties.maxExtent.width
+              << "x" << formatProps.imageFormatProperties.maxExtent.height << std::endl;
+
 
     // Create image with external memory flag
     VkExternalMemoryImageCreateInfo externalMemoryImageCreateInfo{};
@@ -152,7 +201,7 @@ VulkanExportableImage::VulkanExportableImage(std::shared_ptr<VulkanContext> ctx,
     // Setup export memory info
     VkExportMemoryAllocateInfo exportAllocInfo{};
     exportAllocInfo.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
-    exportAllocInfo.pNext = &dedicatedAllocInfo;
+    exportAllocInfo.pNext = needsDedicated ? &dedicatedAllocInfo : nullptr;
     exportAllocInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
 
     // Allocate memory

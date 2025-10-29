@@ -1,4 +1,5 @@
 #include "GlExternals.h"
+#include "GlUtils.h"
 #include <GLFW/glfw3.h>
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -42,10 +43,12 @@ GlExternalTexture::GlExternalTexture(int fd, int width, int height, int memorySi
     // Create memory object
     GLuint memObj;
     glCreateMemoryObjectsEXT(1, &memObj);
+    checkGLError("glCreateMemoryObjectsEXT");
     memoryObject = memObj;
 
     // Import memory from file descriptor
     glImportMemoryFdEXT(memoryObject, memorySize, GL_HANDLE_TYPE_OPAQUE_FD_EXT, fd);
+    checkGLError("glImportMemoryFdEXT");
 
     // Create texture
     GLuint tex;
@@ -54,6 +57,7 @@ GlExternalTexture::GlExternalTexture(int fd, int width, int height, int memorySi
 
     glBindTexture(GL_TEXTURE_2D, textureId);
     glTexStorageMem2DEXT(GL_TEXTURE_2D, 1, GL_RGBA8, width, height, memoryObject, 0);
+    checkGLError("glTexStorageMem2DEXT");
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
@@ -78,10 +82,12 @@ GlExternalSemaphore::GlExternalSemaphore(int fd) {
     // Create semaphore object
     GLuint sem;
     glGenSemaphoresEXT(1, &sem);
+    checkGLError("glGenSemaphoresEXT");
     semaphoreId = sem;
 
     // Import semaphore from file descriptor
     glImportSemaphoreFdEXT(semaphoreId, GL_HANDLE_TYPE_OPAQUE_FD_EXT, fd);
+    checkGLError("glImportSemaphoreFdEXT");
 }
 
 GlExternalSemaphore::~GlExternalSemaphore() {
@@ -100,6 +106,7 @@ void GlExternalSemaphore::waitSemaphore(GlExternalTexture* texture) {
     GLenum srcLayout = GL_LAYOUT_TRANSFER_SRC_EXT;
 
     glWaitSemaphoreEXT(semaphoreId, 0, nullptr, 1, &texId, &srcLayout);
+    checkGLError("glWaitSemaphoreEXT");
 }
 
 void GlExternalSemaphore::signalSemaphore(GlExternalTexture* texture) {
@@ -111,4 +118,5 @@ void GlExternalSemaphore::signalSemaphore(GlExternalTexture* texture) {
     GLenum dstLayout = GL_NONE;
 
     glSignalSemaphoreEXT(semaphoreId, 0, nullptr, 1, &texId, &dstLayout);
+    checkGLError("glSignalSemaphoreEXT");
 }
